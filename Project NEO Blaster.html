@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asteroid Defense Simulation</title>
+    <!-- Three.js for 3D rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls for camera interaction -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* Modern, space-themed font */
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            color: #E0F2F1;
+            background-color: #0d0d1a;
+        }
+        canvas { display: block; }
+
+        /* Information Overlay Panel */
+        #info-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            pointer-events: none; /* Allows mouse clicks to pass through to the canvas */
+            z-index: 10;
+        }
+
+        /* Information Panel Styling */
+        #info-panel {
+            pointer-events: auto; /* Re-enable clicks inside the panel */
+            background: rgba(17, 24, 39, 0.9); /* Dark slate background with transparency */
+            border: 1px solid #00E676; /* Bright green border for a 'hacker' look */
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(0, 230, 118, 0.4);
+            max-width: 400px;
+            margin-top: 15px;
+            margin-left: 15px;
+            transition: opacity 0.3s ease-in-out;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        /* Scrollbar styling for the info panel */
+        #info-panel::-webkit-scrollbar {
+            width: 8px;
+        }
+        #info-panel::-webkit-scrollbar-thumb {
+            background-color: #00E676;
+            border-radius: 4px;
+        }
+        #info-panel::-webkit-scrollbar-track {
+            background: #111827;
+        }
+
+        /* Control Panel Styling */
+        #controls-panel {
+            pointer-events: auto;
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        
+        /* Dropdown Style */
+        #deflection-method {
+            font-family: 'Orbitron', sans-serif;
+            padding: 12px 15px;
+            border-radius: 8px;
+            border: 2px solid #2196F3;
+            background-color: #111827;
+            color: #E0F2F1;
+            font-weight: 700;
+            transition: border-color 0.2s;
+            appearance: none; /* Remove default arrow */
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="%23E0F2F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-chevron-down"><polyline points="6 9 12 15 18 9"></polyline></svg>');
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 35px; /* Make space for the custom arrow */
+        }
+        #deflection-method:hover {
+            border-color: #42A5F5;
+        }
+        #deflection-method:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Button Styling */
+        .control-button {
+            font-family: 'Orbitron', sans-serif;
+            padding: 12px 25px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            letter-spacing: 1px;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            text-transform: uppercase;
+        }
+
+        .control-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.7);
+        }
+
+        #deflect-button {
+            background: linear-gradient(145deg, #FF9800, #FF5722);
+            color: #111827;
+        }
+        #deflect-button:hover {
+            background: linear-gradient(145deg, #FFB74D, #FF7043);
+        }
+        #deflect-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #reset-button {
+            background: linear-gradient(145deg, #2196F3, #1976D2);
+            color: #E0F2F1;
+        }
+        #reset-button:hover {
+            background: linear-gradient(145deg, #42A5F5, #2196F3);
+        }
+        
+        /* New button for the report download */
+        .report-button {
+            display: block;
+            width: 100%;
+            margin-top: 15px;
+            font-family: 'Orbitron', sans-serif;
+            padding: 10px 15px;
+            border-radius: 6px;
+            border: 2px solid #00E676;
+            background-color: #0d0d1a;
+            color: #00E676;
+            cursor: pointer;
+            font-weight: 700;
+            text-transform: uppercase;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .report-button:hover {
+            background-color: #00E676;
+            color: #111827;
+            box-shadow: 0 0 10px rgba(0, 230, 118, 0.6);
+        }
+
+        /* Asteroid Info Formatting */
+        .info-section {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-left: 3px solid rgba(0, 230, 118, 0.5);
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+        .info-section h3 {
+            font-size: 1.1em;
+            color: #00E676;
+            margin-top: 0;
+            margin-bottom: 5px;
+            border-bottom: 1px solid rgba(0, 230, 118, 0.2);
+            padding-bottom: 3px;
+        }
+        .info-section p {
+            font-size: 0.9em;
+            line-height: 1.4;
+            margin: 0;
+            white-space: pre-wrap; /* Preserve formatting for multi-line text */
+        }
+    </style>
+</head>
+<body>
+    <!-- Overlay for dynamic text and info panel -->
+    <div id="info-overlay">
+        <!-- Panel to display detailed asteroid information -->
+        <div id="info-panel" style="opacity: 0;">
+            <!-- Content populated by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Container for buttons/controls -->
+    <div id="controls-panel">
+        <select id="deflection-method">
+            <option value="Kinetic Impactor">Kinetic Impactor</option>
+            <option value="Gravity Tractor">Gravity Tractor</option>
+            <option value="Nuclear">Nuclear Detonation</option>
+        </select>
+        <button id="reset-button" class="control-button">
+            Reset Simulation
+        </button>
+        <button id="deflect-button" class="control-button" disabled>
+            Deflect
+        </button>
+    </div>
+
+    <script>
+        // --- Global Variables ---
+        let scene, camera, renderer, controls, raycaster;
+        let clock = new THREE.Clock();
+        let asteroids = []; // Now holds the invisible HITBOX meshes
+        let selectedAsteroid = null; // Holds the currently selected HITBOX mesh
+        const IMPACT_DURATION = 2000; // 2 seconds for visual impact effect
+        const FADE_DURATION = 3000; // 3 seconds for info panel to fade out
+
+        // Constants for physics calculations (using SI units)
+        const ASTEROID_DENSITY = 3000; // kg/m^3 (Stony/S-type approximation)
+        const EARTH_GRAVITY = 9.81; // m/s^2 (not strictly needed, but good for context)
+        const METERS_PER_AU = 149597870700; // Meters per Astronomical Unit
+        const IMPACT_VELOCITY = 20000; // m/s (20 km/s typical impact velocity)
+        const JOULES_PER_MEGATON = 4.184e15; // Joules per Megaton of TNT
+        const MIN_DEFLECTION_DV = 0.00005; // m/s (Required velocity change for deflection)
+        const RADIUS_SCALE_TO_METERS = 1000; // 1 unit in the sim is 1km radius
+
+        // Deflection configuration constants
+        const DEFLECTION_METHODS = {
+            'Kinetic Impactor': { successChance: 0.70, radiusMultiplier: 1.5, color: 0xFF9800, effectText: "Kinetic Impactor deployed. Energy transfer verified." },
+            'Nuclear': { successChance: 0.85, radiusMultiplier: 2.5, color: 0xFF0000, effectText: "Nuclear standoff detonation initiated. Trajectory rapidly diverging." },
+            'Gravity Tractor': { successChance: 0.95, radiusMultiplier: 1.1, color: 0x2196F3, effectText: "Gravity Tractor engaged. Slow, controlled trajectory change beginning." }
+        };
+
+        // --- UPDATED Enhanced data structure for Near-Earth Objects (8 total, based on CSV data) ---
+        // Note: radius is in arbitrary simulation units (roughly km for calculations)
+        const NEO_DATA = [
+            {
+                name: "2025 SZ27",
+                warning: "Low alert — poses minimal threat to Earth.",
+                general: "A rugged, airplane-sized Aten–Apollo hybrid rock with irregular rotation and fractured surface.",
+                seismic: "Negligible; atmospheric breakup would dissipate most energy.",
+                environmental: "Brief shockwave and thermal pulse; no lasting effects on environment.",
+                action: "Policy: Continue standard NEO watchlist tracking. Emergency: No action required for population. Science: Monitor orbit and rotation; refine radar imaging.",
+                radius: 4.6, orbitalRadius: 60, orbitalSpeed: 0.0100, color: 0x8D6E63, textureDetail: 2 
+            },
+            {
+                name: "2025 SY10",
+                warning: "Moderate alert — requires careful monitoring of orbit.",
+                general: "Eccentric, tumbling near-Earth fragment, likely from main-belt collision, now in Earth-approaching trajectory.",
+                seismic: "Possible localized tremors if fragments reach surface.",
+                environmental: "Regional airburst could produce transient thermal and acoustic effects.",
+                action: "Policy: Strengthen international observation cooperation. Emergency: Prepare localized response simulations. Science: Conduct radar follow-up and trajectory refinement studies.",
+                radius: 3.1, orbitalRadius: 170, orbitalSpeed: 0.0051, color: 0x795548, textureDetail: 1.5 
+            },
+            {
+                name: "2025 TO",
+                warning: "Low alert — burns up in atmosphere; minimal risk.",
+                general: "Slender, fast-rotating silicate-rich asteroid crossing Earth’s orbital path, likely monolithic.",
+                seismic: "None expected; fully disintegrates on entry.",
+                environmental: "Bright fireball and sonic boom; no ground contamination.",
+                action: "Policy: Maintain standard cataloging and tracking. Emergency: Issue public awareness if visible. Science: Document rotational behavior and albedo patterns.",
+                radius: 1.57, orbitalRadius: 70, orbitalSpeed: 0.0039, color: 0xBDBDBD, textureDetail: 0.5 
+            },
+            {
+                name: "2025 SO27",
+                warning: "Caution alert — local effects possible.",
+                general: "Complex metallic composition, small but dense, with highly stable orbit around L4 point before close approach.",
+                seismic: "Minor structural damage possible in urban areas near impact point.",
+                environmental: "Local airburst and thermal effects. Limited atmospheric disturbance; no global environmental effect.",
+                action: "Policy: Maintain catalog and continue international tracking. Emergency: No immediate action required. Science: Monitor orbit, refine rotation and trajectory models.",
+                radius: 1.9, orbitalRadius: 130, orbitalSpeed: 0.0036, color: 0x90A4AE, textureDetail: 1 
+            },
+            {
+                name: "2019 UH7",
+                warning: "Low alert — high velocity, low size.",
+                general: "A small, fast-moving Apollo-class asteroid. Its high relative velocity makes it challenging to track accurately.",
+                seismic: "None expected; atmospheric breakup is guaranteed due to small size.",
+                environmental: "Bright fireball and minor sonic effects only.",
+                action: "Policy: Standard tracking. Emergency: No action required. Science: Study high-velocity orbital dynamics.",
+                radius: 2.05, orbitalRadius: 150, orbitalSpeed: 0.0090, color: 0x607D8B, textureDetail: 1 
+            },
+            {
+                name: "2018 KC",
+                warning: "Minimal alert — distant and small.",
+                general: "A small, distant object in a highly stable but remote Earth-crossing orbit. Its trajectory is well-defined.",
+                seismic: "None expected.",
+                environmental: "No effect expected; high atmospheric burn-up rate.",
+                action: "Policy: Add to long-term monitoring catalog. Emergency: None. Science: Refine astrometric data.",
+                radius: 1.83, orbitalRadius: 180, orbitalSpeed: 0.0059, color: 0x455A64, textureDetail: 0.8 
+            },
+            {
+                name: "2017 WG14",
+                warning: "High alert — large object, critical size.",
+                general: "A substantial, large object approaching the simulation boundary. Its size poses a regional threat if trajectory is not altered before closer approach.",
+                seismic: "If impact: regional seismic activity possible, with significant ground damage.",
+                environmental: "Regional devastation possible; requires early-stage deflection.",
+                action: "Policy: Prioritize deflection options due to critical mass. Emergency: Prepare regional evacuation plans. Science: Analyze composition for mass-to-volume ratio.",
+                radius: 6.0, orbitalRadius: 200, orbitalSpeed: 0.0053, color: 0xFF5722, textureDetail: 3 
+            },
+            {
+                name: "2020 VK4",
+                warning: "Minimal alert — very small and slow.",
+                general: "A tiny, slow-moving object. It poses negligible threat and will likely be tracked by amateur astronomers.",
+                seismic: "None expected.",
+                environmental: "No significant effects.",
+                action: "Policy: Use for sensor calibration tests. Emergency: None. Science: Minimal monitoring.",
+                radius: 1.5, orbitalRadius: 190, orbitalSpeed: 0.0020, color: 0xB0BEC5, textureDetail: 0.3 
+            }
+        ];
+
+        // --- Utility Functions ---
+
+        /**
+         * Generates a plain text analysis report based on deflection results.
+         * @param {object} data - Asteroid user data.
+         * @param {string} methodKey - Deflection method used.
+         * @param {boolean} success - Whether the deflection was successful.
+         * @param {number} originalRadius - Original orbital radius.
+         * @param {number} finalRadius - Final orbital radius (original if failed).
+         * @returns {string} The formatted analysis report text.
+         */
+        function generateAnalysisReport(data, methodKey, success, originalRadius, finalRadius) {
+            // Asteroid radius in meters (using the 1 unit = 1km scale)
+            const R_meters = data.radius * RADIUS_SCALE_TO_METERS; 
+            
+            // 1. Core Mass Calculation (M = 4/3 * pi * R^3 * rho)
+            const mass_kg = (4/3) * Math.PI * Math.pow(R_meters, 3) * ASTEROID_DENSITY;
+            const mass_megatons = mass_kg / 1e12; // 1 Megaton = 1e12 kg
+            const mass_trillion_kg = mass_kg / 1e12;
+
+            // 2. Impact Calculation (if deflection failed)
+            const impact_KE_joules = 0.5 * mass_kg * Math.pow(IMPACT_VELOCITY, 2);
+            const impact_yield_MT = impact_KE_joules / JOULES_PER_MEGATON;
+
+            // 3. Deflection Calculation (required for success)
+            const required_momentum = mass_kg * MIN_DEFLECTION_DV;
+            
+            // Heuristic for Energy/Momentum transfer based on method
+            let momentum_enhancement = 1;
+            if (methodKey === 'Kinetic Impactor') momentum_enhancement = 3; // Beta factor
+            if (methodKey === 'Nuclear') momentum_enhancement = 10; // High impulse
+            
+            const required_impulse_method = required_momentum / momentum_enhancement;
+            const required_energy_transfer_joules = 0.5 * mass_kg * Math.pow(MIN_DEFLECTION_DV, 2);
+            
+            // --- Report Generation ---
+            let report = `
+*** MISSION ANALYSIS REPORT: ${data.name} ***
+
+1. ASTEROID PHYSICAL DATA
+----------------------------------------------------------------------
+> Name: ${data.name}
+> Type: ${data.general.split(',')[0].trim()}
+> Est. Radius: ${data.radius.toFixed(2)} km (${R_meters.toFixed(0)} meters)
+> Est. Mass: ${mass_trillion_kg.toExponential(2)} Trillion kg
+
+2. DEFLECTION ATTEMPT DETAILS
+----------------------------------------------------------------------
+> Method Used: ${methodKey}
+> Required Velocity Change ($\Delta V_{\text{req}}$): ${MIN_DEFLECTION_DV} m/s
+> Required Momentum Transfer: ${required_momentum.toExponential(2)} N·s
+> Impulse Delivered by Method (Est.): ${required_impulse_method.toExponential(2)} N·s
+
+3. MISSION OUTCOME: ${success ? 'SUCCESS' : 'FAILURE'}
+----------------------------------------------------------------------
+`;
+
+            if (success) {
+                // Success Scenario
+                const distanceChange = finalRadius - originalRadius;
+                report += `
+*** SUCCESSFUL DEFLECTION ***
+> Final Orbital Radius: ${finalRadius.toFixed(2)} units (Original: ${originalRadius.toFixed(2)} units)
+> Radial Change: +${distanceChange.toFixed(2)} units (Threat path cleared)
+
+> **Conclusion:** The ${methodKey} successfully imparted the necessary $\Delta V$ to shift the asteroid's orbit, placing it on a stable, non-intersecting trajectory. Earth is safe from this close approach.
+`;
+            } else {
+                // Failure Scenario (Impact)
+                let seismic_rating = 'Minor Damage';
+                let env_effect = 'Local airburst and sonic boom.';
+                
+                if (impact_yield_MT > 100) {
+                    seismic_rating = 'Massive - Regional devastation (Magnitude 8+)';
+                    env_effect = 'Global impact, potential for climate disruption (Impact Winter).';
+                } else if (impact_yield_MT > 10) {
+                    seismic_rating = 'Major - Significant ground damage (Magnitude 6-7)';
+                    env_effect = 'Continental devastation, massive tsunamis/fires, stratospheric dust injection.';
+                } else if (impact_yield_MT > 1) {
+                    seismic_rating = 'Moderate - Localized structural damage (Magnitude 5-6)';
+                    env_effect = 'Regional fires and shockwaves. Local ecological damage.';
+                }
+
+                report += `
+*** DEFLECTION FAILURE - IMPACT IMMINENT ***
+> Failure Reason: ${methodKey} did not impart sufficient momentum or suffered a critical failure.
+> Projected Impact Velocity ($V$): ${IMPACT_VELOCITY/1000} km/s
+> Total Impact Kinetic Energy: ${impact_yield_MT.toFixed(2)} Megatons of TNT
+
+> **Projected Impact Consequences:**
+> - Seismic Impact: ${seismic_rating}
+> - Environmental Impact: ${env_effect}
+> - Mitigation Status: Catastrophic failure; immediate regional/global response required.
+`;
+            }
+
+            return report;
+        }
+
+
+        // --- Download Function ---
+        function downloadReport(content, filename) {
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- Core Scene Setup ---
+
+        function init() {
+            // ... (rest of the init function remains the same)
+            // [omitting the majority of init for brevity, as it is unchanged from previous version]
+
+            // 1. Scene and Renderer Setup (Cleanup previous state)
+            if (renderer) {
+                window.removeEventListener('click', onClick);
+                window.removeEventListener('resize', onWindowResize);
+                
+                document.body.removeChild(renderer.domElement);
+                
+                if (asteroids.length > 0) {
+                    asteroids.forEach(a => {
+                        scene.remove(a);
+                        // Dispose of geometries, materials, and lines
+                        // a is now the HITBOX, which contains the visualMesh
+                        if (a.geometry) a.geometry.dispose();
+                        if (a.material) a.material.dispose();
+                        if (a.userData.visualMesh) {
+                            a.userData.visualMesh.geometry.dispose();
+                            a.userData.visualMesh.material.dispose();
+                        }
+                        if (a.userData.orbitLine) scene.remove(a.userData.orbitLine);
+                        if (a.userData.deflectionLine) scene.remove(a.userData.deflectionLine);
+                    });
+                    asteroids = [];
+                }
+                
+                if (controls) controls.dispose();
+                renderer.dispose();
+            }
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x0d0d1a, 50, 500); // Space fog
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 100, 250); // Initial camera position
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // 2. Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 3);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 4);
+            directionalLight.position.set(100, 100, 100);
+            scene.add(directionalLight);
+
+            // 3. Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.screenSpacePanning = false;
+            controls.minDistance = 50;
+            controls.maxDistance = 400;
+
+            // 4. Earth
+            const earthGeometry = new THREE.SphereGeometry(20, 32, 32);
+            const earthMaterial = new THREE.MeshPhongMaterial({ color: 0x0077ff, specular: 0x444444, shininess: 30 });
+            const earth = new THREE.Mesh(earthGeometry, earthMaterial);
+            earth.name = 'Earth';
+            scene.add(earth);
+
+            // 5. Asteroids
+            NEO_DATA.forEach(data => {
+                const texture = createAsteroidTexture(data.color, data.textureDetail);
+                const visualGeometry = new THREE.IcosahedronGeometry(data.radius, 1);
+                const visualMaterial = new THREE.MeshPhongMaterial({
+                    map: texture,
+                    color: data.color,
+                    flatShading: true
+                });
+
+                // The visual, small mesh
+                const visualMesh = new THREE.Mesh(visualGeometry, visualMaterial);
+                visualMesh.name = data.name + "_VISUAL";
+
+                // --- HITBOX for easy raycasting (much larger invisible sphere) ---
+                const hitboxRadius = 10; 
+                const hitboxGeometry = new THREE.SphereGeometry(hitboxRadius, 8, 8);
+                const hitboxMaterial = new THREE.MeshBasicMaterial({ visible: false });
+                
+                // The Hitbox is the main object for physics and raycasting
+                const hitbox = new THREE.Mesh(hitboxGeometry, hitboxMaterial);
+                hitbox.name = data.name;
+                hitbox.add(visualMesh); // Add the visual mesh as a child
+                
+                const rotationRate = {
+                    x: Math.random() * 0.005,
+                    y: Math.random() * 0.005,
+                    z: Math.random() * 0.005,
+                };
+
+                // Create the original orbit line
+                const orbitLine = createOrbitLine(data.orbitalRadius, 0x00E676); 
+                orbitLine.name = `${data.name}_OrbitLine`;
+                scene.add(orbitLine);
+
+                // Store NEO data and parameters on the HITBOX
+                hitbox.userData = {
+                    ...data,
+                    visualMesh: visualMesh,           // Reference to the visible mesh
+                    rotationRate: rotationRate,
+                    orbitalAngle: Math.random() * Math.PI * 2,
+                    originalMaterial: visualMaterial, // Store the original material of the visual mesh
+                    originalRadius: data.orbitalRadius,
+                    orbitLine: orbitLine,
+                    deflectionLine: null
+                };
+
+                scene.add(hitbox);
+                asteroids.push(hitbox); // The array now holds the HITBOXES
+            });
+
+            // 6. Raycasting Setup
+            raycaster = new THREE.Raycaster();
+            window.addEventListener('click', onClick);
+            window.addEventListener('resize', onWindowResize);
+
+            // Hide the info panel and disable button/selector on init
+            document.getElementById('info-panel').style.opacity = '0';
+            document.getElementById('deflect-button').disabled = true;
+            document.getElementById('deflection-method').disabled = false;
+        }
+
+        // Generates a simple, rocky-looking texture canvas
+        function createAsteroidTexture(color, detail = 1) {
+            const size = 128;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            
+            // Base color
+            ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
+            ctx.fillRect(0, 0, size, size);
+
+            // Add noisy details
+            const noiseIntensity = 50 * detail;
+            for (let i = 0; i < noiseIntensity; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                const radius = Math.random() * 5 + 2 * detail;
+                const alpha = Math.random() * 0.3 + 0.1;
+
+                ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        /**
+         * Creates a circular orbit line for visualization in Three.js on the XZ plane.
+         * @param {number} radius - The orbital radius.
+         * @param {number} color - The color of the line.
+         * @returns {THREE.Line} The line object.
+         */
+        function createOrbitLine(radius, color) {
+            const segments = 128;
+            const geometry = new THREE.BufferGeometry();
+            const positions = [];
+
+            // Create a circular path on the XZ plane (Y=0)
+            for (let i = 0; i <= segments; i++) {
+                const angle = (i / segments) * Math.PI * 2;
+                const x = radius * Math.cos(angle);
+                const z = radius * Math.sin(angle);
+                positions.push(x, 0, z); // Y is 0, making it flat on the XZ plane (the 'ground' plane)
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+
+            const material = new THREE.LineBasicMaterial({ 
+                color: color, 
+                transparent: true, 
+                opacity: 0.6,
+                linewidth: 2 
+            });
+            const line = new THREE.Line(geometry, material);
+            line.visible = false; // Start invisible
+            return line;
+        }
+
+        // --- Interaction Handlers ---
+
+        function onClick(event) {
+            // Check if the click target is on an interactive HTML UI element.
+            const infoPanel = document.getElementById('info-panel');
+            const controlsPanel = document.getElementById('controls-panel');
+            
+            if (controlsPanel.contains(event.target) || infoPanel.contains(event.target)) {
+                return; // Ignore the click if it's on the UI
+            }
+
+            // Calculate mouse position
+            const mouse = new THREE.Vector2();
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = - (event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+
+            // Check for intersection with asteroids (which are now the large invisible hitboxes)
+            const intersects = raycaster.intersectObjects(asteroids);
+            
+            // Deselect the previously selected asteroid
+            if (selectedAsteroid) {
+                // Restore original material and hide lines
+                selectedAsteroid.userData.visualMesh.material = selectedAsteroid.userData.originalMaterial; // Target the visual mesh
+                if (selectedAsteroid.userData.orbitLine) {
+                    selectedAsteroid.userData.orbitLine.visible = false;
+                }
+                if (selectedAsteroid.userData.deflectionLine) {
+                    selectedAsteroid.userData.deflectionLine.visible = false;
+                }
+                
+                selectedAsteroid = null;
+                document.getElementById('info-panel').style.opacity = '0';
+                document.getElementById('deflect-button').disabled = true;
+            }
+
+            if (intersects.length > 0) {
+                const hitbox = intersects[0].object; // Intersected object is the hitbox
+                const visualMesh = hitbox.userData.visualMesh; // Get the visual asteroid mesh
+                selectedAsteroid = hitbox; // Keep the hitbox as the selected object
+
+                // Highlight the visual mesh 
+                const highlightMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x00E676,
+                    wireframe: true
+                });
+                visualMesh.material = highlightMaterial;
+
+                // Show the original orbit line (and deflection line if it exists)
+                hitbox.userData.orbitLine.visible = true;
+                if (hitbox.userData.deflectionLine) {
+                    hitbox.userData.deflectionLine.visible = true;
+                }
+
+                // Show detailed info
+                showAsteroidInfo(hitbox.userData);
+                document.getElementById('deflect-button').disabled = false;
+            }
+        }
+
+        function showAsteroidInfo(data) {
+            const panel = document.getElementById('info-panel');
+            
+            let warningColor = '#E0F2F1';
+            if (data.warning.includes('High alert') || data.warning.includes('Red Alert')) {
+                warningColor = '#FF5722';
+            } else if (data.warning.includes('Moderate alert')) {
+                warningColor = '#FFC107';
+            } else if (data.warning.includes('Caution alert')) {
+                warningColor = '#9E9E9E';
+            } else if (data.warning.includes('Low alert') || data.warning.includes('Minimal alert')) {
+                warningColor = '#00E676';
+            }
+
+            panel.innerHTML = `
+                <h2 style="color: ${warningColor}; margin-bottom: 10px; border-bottom: 2px solid ${warningColor}; padding-bottom: 5px;">${data.name}</h2>
+                
+                <div class="info-section">
+                    <h3>Current Threat Status</h3>
+                    <p style="color: ${warningColor}; font-weight: bold;">${data.warning}</p>
+                </div>
+
+                <div class="info-section">
+                    <h3>General Information</h3>
+                    <p>${data.general}</p>
+                </div>
+
+                <div class="info-section">
+                    <h3>Seismic & Environmental Impact</h3>
+                    <p><strong>Seismic:</strong> ${data.seismic}<br><strong>Environmental:</strong> ${data.environmental}</p>
+                </div>
+
+                <div class="info-section">
+                    <h3>Recommended Action Plan</h3>
+                    <p>${data.action.replace(/Policy:/g, '<strong>Policy:</strong>').replace(/Emergency:/g, '<br><strong>Emergency:</strong>').replace(/Science:/g, '<br><strong>Science:</strong>')}</p>
+                </div>
+            `;
+            panel.style.opacity = '1';
+            // Ensure border is reset to default when new info is shown
+            panel.style.borderLeftColor = 'rgba(0, 230, 118, 0.5)';
+        }
+
+        function deflectAsteroid() {
+            if (!selectedAsteroid) return;
+
+            const hitbox = selectedAsteroid;
+            const visualMesh = hitbox.userData.visualMesh;
+            const name = hitbox.name;
+            const panel = document.getElementById('info-panel');
+            
+            const methodSelect = document.getElementById('deflection-method');
+            const methodKey = methodSelect.value;
+            const methodConfig = DEFLECTION_METHODS[methodKey];
+            const originalRadius = hitbox.userData.orbitalRadius;
+
+            // Apply a visual change (temporarily speed up)
+            const originalSpeed = hitbox.userData.orbitalSpeed;
+            hitbox.userData.orbitalSpeed *= 5;
+
+            // Change border color to indicate action
+            panel.style.borderLeftColor = '#' + methodConfig.color.toString(16).padStart(6, '0');
+
+            panel.innerHTML = `
+                <h2 style="color: #${methodConfig.color.toString(16).padStart(6, '0')};">DEFLECTION INITIATED (${methodKey})</h2>
+                <p>Target: <strong>${name}</strong></p>
+                <p>${methodConfig.effectText} Monitoring trajectory change...</p>
+            `;
+
+            document.getElementById('deflect-button').disabled = true;
+            methodSelect.disabled = true; // Disable selection during action
+
+            setTimeout(() => {
+                // Re-check if selectedAsteroid is still valid after the timeout (in case reset was clicked)
+                if (!hitbox || !hitbox.userData) {
+                    methodSelect.disabled = false; 
+                    return; 
+                }
+
+                const success = Math.random() < methodConfig.successChance;
+                
+                hitbox.userData.orbitalSpeed = originalSpeed; // Restore speed
+                
+                let finalRadius = originalRadius; // Default to original radius
+
+                if (success) {
+                    // Successful deflection: increase orbital radius and draw new orbit line
+                    const newRadius = hitbox.userData.originalRadius * methodConfig.radiusMultiplier;
+                    finalRadius = newRadius;
+                    
+                    // Cleanup existing deflection line if present
+                    if (hitbox.userData.deflectionLine) {
+                        scene.remove(hitbox.userData.deflectionLine);
+                        hitbox.userData.deflectionLine = null;
+                    }
+
+                    // Create and store the new deflected orbit line (Amber/Orange for Deflected Path)
+                    const newOrbitLine = createOrbitLine(newRadius, 0xFFA000); 
+                    newOrbitLine.visible = true;
+                    hitbox.userData.deflectionLine = newOrbitLine;
+                    scene.add(newOrbitLine);
+                    
+                    // Update the asteroid's live orbital radius for the next animation frame
+                    hitbox.userData.orbitalRadius = newRadius;
+                    
+                    // Display success message
+                    panel.innerHTML = `
+                        <h2 style="color: #00E676;">DEFLECTION SUCCESSFUL (${methodKey})</h2>
+                        <p>Target: <strong>${name}</strong></p>
+                        <p>Trajectory altered. New orbital radius: ${newRadius.toFixed(1)}. Threat level lowered.</p>
+                        <button id="download-report-btn" class="report-button">Download Analysis Report</button>
+                    `;
+                    panel.style.borderLeftColor = '#00E676';
+                    hitbox.userData.orbitLine.visible = true; // Keep lines visible until deselected
+
+                } else {
+                    // Failed deflection: asteroid continues on original path
+                    showImpact(hitbox, panel);
+                    panel.innerHTML = `
+                        <h2 style="color: #FF5722;">DEFLECTION FAILED (${methodKey})</h2>
+                        <p>Target: <strong>${name}</strong></p>
+                        <p>Deflection attempt failed. Impact is IMMINENT! Simulating effects...</p>
+                        <button id="download-report-btn" class="report-button">Download Analysis Report</button>
+                    `;
+                    panel.style.borderLeftColor = '#FF5722';
+                }
+
+                // --- Common Post-Action Logic ---
+                const reportContent = generateAnalysisReport(hitbox.userData, methodKey, success, originalRadius, finalRadius);
+
+                // Attach event listener to the newly created button
+                const downloadBtn = document.getElementById('download-report-btn');
+                if (downloadBtn) {
+                    downloadBtn.addEventListener('click', () => {
+                        const filename = `Report_${name}_${success ? 'SUCCESS' : 'FAILURE'}_${Date.now()}.txt`;
+                        downloadReport(reportContent, filename);
+                    });
+                }
+                
+                // Deselect the asteroid's highlight material and buttons
+                if (hitbox.userData.visualMesh) {
+                    hitbox.userData.visualMesh.material = hitbox.userData.originalMaterial;
+                }
+                selectedAsteroid = null;
+                document.getElementById('deflect-button').disabled = true;
+                methodSelect.disabled = false; // Re-enable selection
+                
+                // --- FIX: Fade the panel after FADE_DURATION ---
+                setTimeout(() => {
+                    document.getElementById('info-panel').style.opacity = '0';
+                    // Restore default border color after fade
+                    document.getElementById('info-panel').style.borderLeftColor = 'rgba(0, 230, 118, 0.5)'; 
+                }, FADE_DURATION);
+
+
+            }, IMPACT_DURATION);
+        }
+
+        function showImpact(hitbox, panel) {
+            // asteroid here is the hitbox
+            const originalMaterial = hitbox.userData.originalMaterial;
+            const visualMesh = hitbox.userData.visualMesh;
+            
+            // Visual feedback: brief color change on the visual asteroid
+            const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xFF0000 });
+            visualMesh.material = impactMaterial;
+            
+            // Brief camera shake effect
+            const originalPosition = camera.position.clone();
+            const shakeDuration = 500;
+            const shakeIntensity = 5;
+            const startTime = Date.now();
+
+            function cameraShake() {
+                const elapsed = Date.now() - startTime;
+                if (elapsed < shakeDuration) {
+                    camera.position.x = originalPosition.x + (Math.random() - 0.5) * shakeIntensity;
+                    camera.position.y = originalPosition.y + (Math.random() - 0.5) * shakeIntensity;
+                    camera.position.z = originalPosition.z + (Math.random() - 0.5) * shakeIntensity;
+                    requestAnimationFrame(cameraShake);
+                } else {
+                    camera.position.copy(originalPosition);
+                    // Reset asteroid material after shake, with a safety check
+                    if (visualMesh) {
+                         visualMesh.material = originalMaterial;
+                    }
+                }
+            }
+            cameraShake();
+        }
+
+        function resetSimulation() {
+            // Clear all messages and hide panel
+            document.getElementById('info-panel').style.opacity = '0';
+            document.getElementById('info-panel').innerHTML = '';
+            document.getElementById('deflect-button').disabled = true;
+            document.getElementById('deflection-method').disabled = false;
+            document.getElementById('info-panel').style.borderLeftColor = 'rgba(0, 230, 118, 0.5)';
+
+            // Clear the selected asteroid reference immediately
+            selectedAsteroid = null; 
+            
+            // Re-initialize the scene, which rebuilds all objects and camera
+            init();
+        }
+
+        // --- Animation Loop & Physics Adjustment ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const deltaTime = clock.getDelta();
+
+            // Orbital Movement and Rotation
+            // Loop over the HITBOXES (which are the parents)
+            asteroids.forEach(hitbox => {
+                if (!hitbox || !hitbox.userData) return;
+
+                const visualMesh = hitbox.userData.visualMesh;
+
+                // Rotation (Applied to the visual mesh, as it's a child of the hitbox)
+                visualMesh.rotation.x += hitbox.userData.rotationRate.x;
+                visualMesh.rotation.y += hitbox.userData.rotationRate.y;
+                visualMesh.rotation.z += hitbox.userData.rotationRate.z;
+
+                // Orbit (Applied to the HITBOX parent, moving the visual mesh with it)
+                hitbox.userData.orbitalAngle += hitbox.userData.orbitalSpeed * deltaTime * 100;
+
+                const R = hitbox.userData.orbitalRadius;
+                const angle = hitbox.userData.orbitalAngle;
+
+                // Update position of the HITBOX parent
+                hitbox.position.x = R * Math.cos(angle);
+                hitbox.position.z = R * Math.sin(angle);
+                
+                // Lines are static (not moving with the asteroid, as they represent the *path*)
+            });
+            
+            controls.update(); 
+            renderer.render(scene, camera);
+        }
+
+        // --- Window Resize Handler ---
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Event Listeners for Controls ---
+        document.getElementById('deflect-button').addEventListener('click', deflectAsteroid);
+        document.getElementById('reset-button').addEventListener('click', resetSimulation);
+
+        // --- Initialize on Window Load ---
+        window.onload = function () {
+            init();
+            animate(); 
+        }
+    </script>
+</body>
+</html>
